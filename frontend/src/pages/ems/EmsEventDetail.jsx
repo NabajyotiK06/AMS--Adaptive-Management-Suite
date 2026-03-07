@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, Link } from 'react-router-dom';
 import { emsApi } from '../../api';
 import toast from 'react-hot-toast';
@@ -329,7 +330,7 @@ export default function EmsEventDetail() {
       )}
 
       {/* Add Participant Modal */}
-      {addParticipantModal && (
+      {addParticipantModal && createPortal(
         <div className="modal-overlay" onClick={() => setAddParticipantModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -353,11 +354,12 @@ export default function EmsEventDetail() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Add Ticket Modal */}
-      {addTicketModal && (
+      {addTicketModal && createPortal(
         <div className="modal-overlay" onClick={() => { setAddTicketModal(false); setEditingTicket(null); setTForm({ type: '', price: 0, totalQty: 50, description: '' }); }}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -377,7 +379,8 @@ export default function EmsEventDetail() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

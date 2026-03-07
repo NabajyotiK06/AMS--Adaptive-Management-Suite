@@ -121,7 +121,7 @@ export default function HmsTeam() {
                   required 
                   value={form.name}
                   onChange={e => setForm({...form, name: e.target.value})}
-                  placeholder="e.g. John Doe"
+                  placeholder="e.g. Nav"
                 />
               </div>
               <div className="form-group">
@@ -132,7 +132,7 @@ export default function HmsTeam() {
                   required 
                   value={form.email}
                   onChange={e => setForm({...form, email: e.target.value})}
-                  placeholder="john@hotel.com"
+                  placeholder="nav@gmail.com"
                 />
               </div>
               <div className="form-group">
@@ -148,7 +148,7 @@ export default function HmsTeam() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Role</label>
+                <label className="form-label text-center">Role</label>
                 <select 
                   className="form-input" 
                   value={form.role} 

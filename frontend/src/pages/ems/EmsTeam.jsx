@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { emsApi } from '../../api';
 import toast from 'react-hot-toast';
 
@@ -14,7 +15,7 @@ export default function EmsTeam() {
       const res = await emsApi.get('/auth/team');
       setTeam(res.data.team);
     } catch { toast.error('Failed to load team'); }
-    finally { setLoading(true); setLoading(false); } // hack to fix first load
+    finally { setLoading(false); }
   };
 
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function EmsTeam() {
         </div>
       </div>
 
-      {isModalOpen && (
+      {isModalOpen && createPortal(
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -116,7 +117,7 @@ export default function EmsTeam() {
                   required 
                   value={form.name}
                   onChange={e => setForm({...form, name: e.target.value})}
-                  placeholder="e.g. Jane Smith"
+                  placeholder="e.g. Nav"
                 />
               </div>
               <div className="form-group">
@@ -127,7 +128,7 @@ export default function EmsTeam() {
                   required 
                   value={form.email}
                   onChange={e => setForm({...form, email: e.target.value})}
-                  placeholder="jane@organization.com"
+                  placeholder="nav@gmail.com"
                 />
               </div>
               <div className="form-group">
@@ -143,9 +144,9 @@ export default function EmsTeam() {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Role</label>
+                <label className="form-label text-center">Role</label>
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <label style={{ width: '100%', maxWidth: '280px', cursor: 'default' }}>
+                  <label style={{ width: '100%', cursor: 'default' }}>
                     <div className="glass-card active" style={{ 
                       padding: '1.25rem', 
                       textAlign: 'center', 
@@ -165,7 +166,8 @@ export default function EmsTeam() {
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

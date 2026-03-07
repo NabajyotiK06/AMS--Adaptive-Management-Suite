@@ -110,7 +110,7 @@ export default function EmsPublicTicket() {
               <input 
                 className="form-input" 
                 required 
-                placeholder="John Doe"
+                placeholder="Nav"
                 value={form.name}
                 onChange={e => setForm({...form, name: e.target.value})}
               />
@@ -121,7 +121,7 @@ export default function EmsPublicTicket() {
                 className="form-input" 
                 type="email" 
                 required 
-                placeholder="john@example.com"
+                placeholder="nav@gmail.com"
                 value={form.email}
                 onChange={e => setForm({...form, email: e.target.value})}
               />
