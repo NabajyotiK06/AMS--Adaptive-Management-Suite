@@ -5,6 +5,7 @@ import { BASE_URL } from '../../api';
 
 const navItems = [
   { to: '/ems/dashboard', icon: '📊', label: 'Dashboard' },
+  { to: '/ems/team', icon: '🤝', label: 'Team', ownerOnly: true },
   { to: '/ems/events', icon: '🎪', label: 'Events' },
   { to: '/ems/participants', icon: '👥', label: 'Participants' },
   { to: '/ems/settings', icon: '⚙️', label: 'Settings' },
@@ -40,7 +41,7 @@ export default function EmsLayout() {
 
         <nav className="sidebar-nav">
           <div className="nav-section-title">Navigation</div>
-          {navItems.map(({ to, icon, label }) => (
+          {navItems.filter(item => !item.ownerOnly || user?.role === 'owner').map(({ to, icon, label }) => (
             <NavLink key={to} to={to} className={({ isActive }) => `nav-link ems ${isActive ? 'active' : ''}`}>
               <span className="nav-icon">{icon}</span>
               {label}

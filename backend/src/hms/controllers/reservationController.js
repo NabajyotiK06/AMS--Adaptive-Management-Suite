@@ -103,6 +103,31 @@ exports.checkOut = async (req, res) => {
   }
 };
 
+exports.updateReservationStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const reservation = await HmsReservation.findOneAndUpdate(
+      { _id: req.params.id, createdBy: req.user._id },
+      { status }, { new: true }
+    );
+    if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found.' });
+    
+    // Sync room status if needed
+    if (status === 'checked-in') {
+      await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'occupied' });
+      await HmsGuest.findByIdAndUpdate(reservation.guestId, { $inc: { totalStays: 1 } });
+    } else if (status === 'checked-out') {
+      await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'cleaning' });
+    } else if (status === 'cancelled') {
+        await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'available' });
+    }
+    
+    res.json({ success: true, reservation });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 exports.deleteReservation = async (req, res) => {
   try {
     await HmsReservation.findOneAndDelete({ _id: req.params.id, createdBy: req.user._id });

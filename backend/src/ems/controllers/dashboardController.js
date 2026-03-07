@@ -4,30 +4,28 @@ const EmsParticipant = require('../models/EmsParticipant');
 // GET /api/ems/dashboard/stats
 exports.getStats = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const ownerId = req.user.ownerId;
     const now = new Date();
 
     const [totalEvents, publishedEvents, upcomingEvents, completedEvents, cancelledEvents] = await Promise.all([
-      EmsEvent.countDocuments({ createdBy: userId }),
-      EmsEvent.countDocuments({ createdBy: userId, status: 'published' }),
-      EmsEvent.countDocuments({ createdBy: userId, date: { $gte: now }, status: { $in: ['published', 'draft'] } }),
-      EmsEvent.countDocuments({ createdBy: userId, status: 'completed' }),
-      EmsEvent.countDocuments({ createdBy: userId, status: 'cancelled' }),
+      EmsEvent.countDocuments({ ownerId }),
+      EmsEvent.countDocuments({ ownerId, status: 'published' }),
+      EmsEvent.countDocuments({ ownerId, date: { $gte: now }, status: { $in: ['published', 'draft'] } }),
+      EmsEvent.countDocuments({ ownerId, status: 'completed' }),
+      EmsEvent.countDocuments({ ownerId, status: 'cancelled' }),
     ]);
 
     // Total participants across all events
-    const userEvents = await EmsEvent.find({ createdBy: userId }).select('_id');
-    const eventIds = userEvents.map(e => e._id);
-    const totalParticipants = await EmsParticipant.countDocuments({ eventId: { $in: eventIds } });
-    const checkedIn = await EmsParticipant.countDocuments({ eventId: { $in: eventIds }, checkInStatus: true });
+    const totalParticipants = await EmsParticipant.countDocuments({ ownerId });
+    const checkedIn = await EmsParticipant.countDocuments({ ownerId, checkInStatus: true });
 
     // Upcoming events (next 5)
-    const upcoming = await EmsEvent.find({ createdBy: userId, date: { $gte: now }, status: 'published' })
+    const upcoming = await EmsEvent.find({ ownerId, date: { $gte: now }, status: 'published' })
       .sort({ date: 1 })
       .limit(5);
 
     // Recent registrations (last 5)
-    const recentRegistrations = await EmsParticipant.find({ eventId: { $in: eventIds } })
+    const recentRegistrations = await EmsParticipant.find({ ownerId })
       .populate('eventId', 'title')
       .sort({ createdAt: -1 })
       .limit(5);

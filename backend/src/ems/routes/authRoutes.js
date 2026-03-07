@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, logout, getMe, updateProfile } = require('../controllers/authController');
-const { emsAuth } = require('../../middleware/emsAuth');
+const { register, login, logout, getMe, updateProfile, getTeam, addTeamMember, removeTeamMember, deleteOrganization } = require('../controllers/authController');
+const { emsAuth, emsRequireRole } = require('../../middleware/emsAuth');
 const upload = require('../../middleware/uploadMiddleware');
 
 const { check } = require('express-validator');
@@ -30,5 +30,21 @@ router.put('/profile', [
   check('organizationName', 'Organization name is required').optional().not().isEmpty(),
   validate
 ], updateProfile);
+
+// DELETE /api/ems/auth/organization
+router.delete('/organization', emsAuth, emsRequireRole('owner'), deleteOrganization);
+
+// Team Routes
+router.get('/team', emsAuth, getTeam);
+router.post('/team', [
+  emsAuth,
+  emsRequireRole('owner'),
+  check('name', 'Name is required').not().isEmpty(),
+  check('email', 'Valid email is required').isEmail(),
+  check('password', 'Password must be 6+ characters').isLength({ min: 6 }),
+  check('role', 'Role is required').isIn(['manager']),
+  validate
+], addTeamMember);
+router.delete('/team/:id', emsAuth, emsRequireRole('owner'), removeTeamMember);
 
 module.exports = router;

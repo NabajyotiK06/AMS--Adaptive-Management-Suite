@@ -42,6 +42,13 @@ export default function HmsReservations() {
 
   const checkIn = async (id) => { try { await hmsApi.patch(`/reservations/${id}/checkin`); toast.success('Checked in!'); fetch(); } catch (err) { toast.error(err.response?.data?.message); } };
   const checkOut = async (id) => { try { await hmsApi.patch(`/reservations/${id}/checkout`); toast.success('Checked out!'); fetch(); } catch (err) { toast.error(err.response?.data?.message); } };
+  const updateStatus = async (id, status) => {
+    try {
+      await hmsApi.patch(`/reservations/${id}/status`, { status });
+      toast.success('Status updated');
+      fetch();
+    } catch (err) { toast.error(err.response?.data?.message || 'Update failed'); }
+  };
   const cancel = async (id) => { if (!confirm('Cancel this reservation?')) return; await hmsApi.put(`/reservations/${id}`, { status: 'cancelled' }); toast.success('Cancelled'); fetch(); };
 
   return (
@@ -71,12 +78,25 @@ export default function HmsReservations() {
                     <td className="text-muted">{new Date(r.checkOut).toLocaleDateString()}</td>
                     <td>{r.totalNights}</td>
                     <td style={{ color: 'var(--hms-primary)', fontWeight: 600 }}>₹{r.totalAmount?.toLocaleString()}</td>
-                    <td><span className={`badge badge-${STATUS_COLOR[r.status]}`}>{r.status}</span></td>
+                    <td>
+                      <select 
+                        className={`form-input badge badge-${STATUS_COLOR[r.status]}`} 
+                        style={{ padding: '0.25rem 0.5rem', border: 'none', cursor: 'pointer', width: 'auto', fontWeight: 600 }}
+                        value={r.status}
+                        onChange={(e) => updateStatus(r._id, e.target.value)}
+                      >
+                        <option value="pending">Pending</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="checked-in">Checked In</option>
+                        <option value="checked-out">Checked Out</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </td>
                     <td>
                       <div className="flex gap-1">
                         {r.status === 'confirmed' && <button className="btn btn-secondary btn-sm" onClick={() => checkIn(r._id)}>→ Check In</button>}
                         {r.status === 'checked-in' && <button className="btn btn-secondary btn-sm" onClick={() => checkOut(r._id)}>← Check Out</button>}
-                        {['pending', 'confirmed'].includes(r.status) && <button className="btn btn-sm" style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }} onClick={() => cancel(r._id)}>Cancel</button>}
+                        {['pending', 'confirmed'].includes(r.status) && <button className="btn btn-sm" style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }} onClick={() => cancel(r._id)}>🗑️</button>}
                       </div>
                     </td>
                   </tr>

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getRooms, getRoom, createRoom, updateRoom, updateRoomStatus, deleteRoom } = require('../controllers/roomController');
+const { getRooms, getRoom, createRoom, createRoomsBulk, updateRoom, updateRoomStatus, deleteRoom } = require('../controllers/roomController');
 const { hmsAuth } = require('../../middleware/hmsAuth');
 
 const { check } = require('express-validator');
@@ -9,6 +9,13 @@ const validate = require('../../middleware/validate');
 router.use(hmsAuth);
 
 router.get('/', getRooms);
+router.post('/bulk', [
+  check('roomNumbers', 'Room numbers are required').not().isEmpty(),
+  check('type', 'Room type is required').isIn(['single','double','twin','suite','deluxe','penthouse']),
+  check('pricePerNight', 'Price must be a positive number').isFloat({ min: 0 }),
+  validate
+], createRoomsBulk);
+
 router.post('/', [
   check('roomNumber', 'Room number is required').not().isEmpty(),
   check('type', 'Room type is required').isIn(['single','double','twin','suite','deluxe','penthouse']),

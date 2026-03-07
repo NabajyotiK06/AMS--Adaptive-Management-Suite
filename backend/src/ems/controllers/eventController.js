@@ -6,7 +6,7 @@ const EmsTicket = require('../models/EmsTicket');
 exports.getEvents = async (req, res) => {
   try {
     const { status, search, page = 1, limit = 12 } = req.query;
-    const query = { createdBy: req.user._id };
+    const query = { ownerId: req.user.ownerId };
     if (status) query.status = status;
     if (search) query.$or = [
       { title: { $regex: search, $options: 'i' } },
@@ -28,7 +28,7 @@ exports.getEvents = async (req, res) => {
 // GET /api/ems/events/:id
 exports.getEvent = async (req, res) => {
   try {
-    const event = await EmsEvent.findOne({ _id: req.params.id, createdBy: req.user._id });
+    const event = await EmsEvent.findOne({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!event) return res.status(404).json({ success: false, message: 'Event not found.' });
     const participants = await EmsParticipant.countDocuments({ eventId: event._id });
     const tickets = await EmsTicket.find({ eventId: event._id });
@@ -41,7 +41,7 @@ exports.getEvent = async (req, res) => {
 // POST /api/ems/events
 exports.createEvent = async (req, res) => {
   try {
-    const event = await EmsEvent.create({ ...req.body, createdBy: req.user._id });
+    const event = await EmsEvent.create({ ...req.body, createdBy: req.user._id, ownerId: req.user.ownerId });
     res.status(201).json({ success: true, event });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -52,7 +52,7 @@ exports.createEvent = async (req, res) => {
 exports.updateEvent = async (req, res) => {
   try {
     const event = await EmsEvent.findOneAndUpdate(
-      { _id: req.params.id, createdBy: req.user._id },
+      { _id: req.params.id, ownerId: req.user.ownerId },
       req.body,
       { new: true, runValidators: true }
     );
@@ -66,7 +66,7 @@ exports.updateEvent = async (req, res) => {
 // DELETE /api/ems/events/:id
 exports.deleteEvent = async (req, res) => {
   try {
-    const event = await EmsEvent.findOneAndDelete({ _id: req.params.id, createdBy: req.user._id });
+    const event = await EmsEvent.findOneAndDelete({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!event) return res.status(404).json({ success: false, message: 'Event not found.' });
     // Cascade delete participants & tickets
     await EmsParticipant.deleteMany({ eventId: req.params.id });
@@ -90,7 +90,7 @@ exports.getTickets = async (req, res) => {
 // POST /api/ems/events/:id/tickets
 exports.createTicket = async (req, res) => {
   try {
-    const ticket = await EmsTicket.create({ ...req.body, eventId: req.params.id });
+    const ticket = await EmsTicket.create({ ...req.body, eventId: req.params.id, ownerId: req.user.ownerId });
     res.status(201).json({ success: true, ticket });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -100,7 +100,12 @@ exports.createTicket = async (req, res) => {
 // PUT /api/ems/events/:eventId/tickets/:ticketId
 exports.updateTicket = async (req, res) => {
   try {
-    const ticket = await EmsTicket.findByIdAndUpdate(req.params.ticketId, req.body, { new: true });
+    const ticket = await EmsTicket.findOneAndUpdate(
+      { _id: req.params.ticketId, eventId: req.params.eventId, ownerId: req.user.ownerId }, 
+      req.body, 
+      { new: true }
+    );
+    if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found or unauthorized.' });
     res.json({ success: true, ticket });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -110,7 +115,8 @@ exports.updateTicket = async (req, res) => {
 // DELETE /api/ems/events/:eventId/tickets/:ticketId
 exports.deleteTicket = async (req, res) => {
   try {
-    await EmsTicket.findByIdAndDelete(req.params.ticketId);
+    const ticket = await EmsTicket.findOneAndDelete({ _id: req.params.ticketId, eventId: req.params.eventId, ownerId: req.user.ownerId });
+    if (!ticket) return res.status(404).json({ success: false, message: 'Ticket not found or unauthorized.' });
     res.json({ success: true, message: 'Ticket deleted.' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

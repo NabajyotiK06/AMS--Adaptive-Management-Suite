@@ -19,6 +19,7 @@ const emsEventSchema = new mongoose.Schema({
   isFeatured: { type: Boolean, default: false },
   tags: [{ type: String }],
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'EmsUser', required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'EmsUser', required: true },
 }, { timestamps: true, collection: 'ems_events' });
 
 module.exports = mongoose.model('EmsEvent', emsEventSchema);

@@ -14,6 +14,7 @@ export default function EmsEventDetail() {
   const [loading, setLoading] = useState(true);
   const [addParticipantModal, setAddParticipantModal] = useState(false);
   const [addTicketModal, setAddTicketModal] = useState(false);
+  const [editingTicket, setEditingTicket] = useState(null);
   const [pForm, setPForm] = useState({ name: '', email: '', phone: '', ticketType: 'General' });
   const [tForm, setTForm] = useState({ type: '', price: 0, totalQty: 50, description: '' });
   const [pSearch, setPSearch] = useState('');
@@ -72,11 +73,40 @@ export default function EmsEventDetail() {
   const addTicket = async (e) => {
     e.preventDefault();
     try {
-      await emsApi.post(`/events/${id}/tickets`, tForm);
-      toast.success('Ticket type added!');
+      if (editingTicket) {
+        await emsApi.put(`/events/${id}/tickets/${editingTicket._id}`, tForm);
+        toast.success('Ticket updated! ✨');
+      } else {
+        await emsApi.post(`/events/${id}/tickets`, tForm);
+        toast.success('Ticket type added! 🎫');
+      }
       setAddTicketModal(false);
+      setEditingTicket(null);
+      setTForm({ type: '', price: 0, totalQty: 50, description: '' });
       load();
     } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+  };
+
+  const deleteTicket = async (ticketId) => {
+    if (!confirm('Are you sure you want to delete this ticket type? This action cannot be undone.')) return;
+    try {
+      await emsApi.delete(`/events/${id}/tickets/${ticketId}`);
+      toast.success('Ticket deleted');
+      load();
+    } catch (err) {
+      toast.error('Failed to delete ticket');
+    }
+  };
+
+  const openEditTicketModal = (ticket) => {
+    setEditingTicket(ticket);
+    setTForm({ 
+      type: ticket.type, 
+      price: ticket.price, 
+      totalQty: ticket.totalQty, 
+      description: ticket.description || '' 
+    });
+    setAddTicketModal(true);
   };
 
   const copyShareLink = (ticketId) => {
@@ -271,18 +301,26 @@ export default function EmsEventDetail() {
           ) : (
             <div className="grid-3" style={{ marginTop: '0.5rem' }}>
               {tickets.map(t => (
-                <div key={t._id} className="glass-card" style={{ padding: '1.25rem' }}>
-                  <div style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: '0.25rem' }}>{t.type}</div>
+                <div key={t._id} className="glass-card" style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <div style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: '0.25rem' }}>{t.type}</div>
+                    <div style={{ display: 'flex', gap: '0.25rem' }}>
+                      <button className="btn btn-sm btn-icon" onClick={() => openEditTicketModal(t)} style={{ background: 'none', border: 'none', fontSize: '0.9rem' }}>✏️</button>
+                      <button className="btn btn-sm btn-icon" onClick={() => deleteTicket(t._id)} style={{ background: 'none', border: 'none', fontSize: '0.9rem', color: 'var(--danger)' }}>🗑️</button>
+                    </div>
+                  </div>
                   <div style={{ color: 'var(--ems-primary)', fontSize: '1.25rem', fontWeight: 800 }}>{t.price === 0 ? 'Free' : `₹${t.price}`}</div>
                   <div className="text-muted text-xs mt-1">{t.soldQty}/{t.totalQty} sold</div>
                   {t.description && <div className="text-muted text-xs mt-1">{t.description}</div>}
-                  <button 
-                    className="btn btn-secondary btn-sm btn-full" 
-                    style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
-                    onClick={() => copyShareLink(t._id)}
-                  >
-                    🔗 Share Link
-                  </button>
+                  <div style={{ marginTop: 'auto' }}>
+                    <button 
+                      className="btn btn-secondary btn-sm btn-full" 
+                      style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                      onClick={() => copyShareLink(t._id)}
+                    >
+                      🔗 Share Link
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -320,11 +358,11 @@ export default function EmsEventDetail() {
 
       {/* Add Ticket Modal */}
       {addTicketModal && (
-        <div className="modal-overlay" onClick={() => setAddTicketModal(false)}>
+        <div className="modal-overlay" onClick={() => { setAddTicketModal(false); setEditingTicket(null); setTForm({ type: '', price: 0, totalQty: 50, description: '' }); }}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">Add Ticket Type</h2>
-              <button className="btn btn-secondary btn-sm btn-icon" onClick={() => setAddTicketModal(false)}>✕</button>
+              <h2 className="modal-title">{editingTicket ? 'Edit Ticket Type' : 'Add Ticket Type'}</h2>
+              <button className="btn btn-secondary btn-sm btn-icon" onClick={() => { setAddTicketModal(false); setEditingTicket(null); setTForm({ type: '', price: 0, totalQty: 50, description: '' }); }}>✕</button>
             </div>
             <form onSubmit={addTicket} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div className="form-group"><label className="form-label">Type Name *</label><input className="form-input" required placeholder="VIP, General, Early Bird..." value={tForm.type} onChange={e => setTForm({...tForm, type: e.target.value})} /></div>
@@ -334,8 +372,8 @@ export default function EmsEventDetail() {
               </div>
               <div className="form-group"><label className="form-label">Description</label><input className="form-input" value={tForm.description} onChange={e => setTForm({...tForm, description: e.target.value})} /></div>
               <div className="flex gap-1">
-                <button type="button" className="btn btn-secondary btn-full" onClick={() => setAddTicketModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary-ems btn-full">Add Ticket</button>
+                <button type="button" className="btn btn-secondary btn-full" onClick={() => { setAddTicketModal(false); setEditingTicket(null); setTForm({ type: '', price: 0, totalQty: 50, description: '' }); }}>Cancel</button>
+                <button type="submit" className="btn btn-primary-ems btn-full">{editingTicket ? 'Update Ticket' : 'Add Ticket'}</button>
               </div>
             </form>
           </div>

@@ -11,8 +11,9 @@ export default function HmsRooms() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [bulkMode, setBulkMode] = useState(false);
   const [editRoom, setEditRoom] = useState(null);
-  const [form, setForm] = useState({ roomNumber: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] });
+  const [form, setForm] = useState({ roomNumber: '', roomNumbers: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] });
   const [viewMode, setViewMode] = useState('grid');
 
   const fetch = async () => {
@@ -27,14 +28,25 @@ export default function HmsRooms() {
 
   useEffect(() => { fetch(); }, [statusFilter]);
 
-  const openCreate = () => { setEditRoom(null); setForm({ roomNumber: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] }); setShowModal(true); };
-  const openEdit = (r) => { setEditRoom(r); setForm({ ...r }); setShowModal(true); };
+  const openCreate = () => { setEditRoom(null); setBulkMode(false); setForm({ roomNumber: '', roomNumbers: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] }); setShowModal(true); };
+  const openEdit = (r) => { setEditRoom(r); setBulkMode(false); setForm({ ...r }); setShowModal(true); };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      if (editRoom) { await hmsApi.put(`/rooms/${editRoom._id}`, form); toast.success('Room updated!'); }
-      else { await hmsApi.post('/rooms', form); toast.success('Room added!'); }
+      if (editRoom) { 
+        await hmsApi.put(`/rooms/${editRoom._id}`, form); 
+        toast.success('Room updated!'); 
+      } else if (bulkMode) {
+        const res = await hmsApi.post('/rooms/bulk', form);
+        toast.success(res.data.message);
+        if (res.data.skipped?.length > 0) {
+          toast(`Skipped existing: ${res.data.skipped.join(', ')}`, { icon: 'ℹ️' });
+        }
+      } else { 
+        await hmsApi.post('/rooms', form); 
+        toast.success('Room added!'); 
+      }
       setShowModal(false);
       fetch();
     } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
@@ -65,25 +77,42 @@ export default function HmsRooms() {
       {loading ? <div className="loading-center"><div className="spinner hms"></div></div> :
         rooms.length === 0 ? <div className="empty-state"><div className="empty-icon">🛏️</div><h3>No rooms found</h3><button className="btn btn-primary-hms mt-2" onClick={openCreate}>Add First Room</button></div> :
           viewMode === 'grid' ? (
-            <div className="rooms-grid">
-              {rooms.map(r => (
-                <div key={r._id} className="room-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
-                    <div className="room-number">#{r.roomNumber}</div>
-                    <div className={`room-status-dot ${r.status}`} title={r.status} />
+            <div className="flex gap-2 items-start" style={{ overflowX: 'auto', paddingBottom: '1rem', minHeight: '60vh' }}>
+              {Object.entries(rooms.reduce((acc, r) => {
+                const f = r.floor || 1;
+                if (!acc[f]) acc[f] = [];
+                acc[f].push(r);
+                return acc;
+              }, {})).sort(([a], [b]) => a - b).map(([floor, floorRooms]) => (
+                <div key={floor} className="floor-column" style={{ minWidth: '280px', flexShrink: 0, background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border)' }}>
+                  <div className="floor-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', paddingBottom: '0.5rem', borderBottom: '1px solid var(--border)' }}>
+                    <div className="flex items-center gap-1">
+                      <span style={{ fontSize: '1.1rem' }}>🏢</span>
+                      <h2 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Floor {floor}</h2>
+                    </div>
+                    <span className="badge" style={{ fontSize: '0.65rem', opacity: 0.7 }}>{floorRooms.length}</span>
                   </div>
-                  <div className="room-type">{r.type} · Floor {r.floor}</div>
-                  <div className="room-price" style={{ color: 'var(--hms-primary)' }}>₹{r.pricePerNight}<span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 400 }}>/night</span></div>
-                  {r.amenities?.length > 0 && <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>{r.amenities.slice(0,3).join(' · ')}{r.amenities.length > 3 ? ` +${r.amenities.length-3}` : ''}</div>}
-                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
-                    <select className="form-input" style={{ flex: 1, padding: '0.35rem', fontSize: '0.75rem' }} value={r.status} onChange={e => updateStatus(r._id, e.target.value)}>
-                      <option value="available">Available</option>
-                      <option value="occupied">Occupied</option>
-                      <option value="cleaning">Cleaning</option>
-                      <option value="maintenance">Maintenance</option>
-                    </select>
-                    <button className="btn btn-secondary btn-sm btn-icon" onClick={() => openEdit(r)}>✏️</button>
-                    <button className="btn btn-sm btn-icon" onClick={() => deleteRoom(r._id)} style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }}>🗑️</button>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {floorRooms.map(r => (
+                      <div key={r._id} className="room-card" style={{ padding: '1rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.4rem' }}>
+                          <div className="room-number" style={{ fontSize: '1.2rem' }}>#{r.roomNumber}</div>
+                          <div className={`room-status-dot ${r.status}`} title={r.status} />
+                        </div>
+                        <div className="room-type" style={{ fontSize: '0.7rem' }}>{r.type}</div>
+                        <div className="room-price" style={{ color: 'var(--hms-primary)', fontSize: '0.9rem', marginTop: '0.5rem' }}>₹{r.pricePerNight}</div>
+                        <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem' }}>
+                          <select className="form-input" style={{ flex: 1, padding: '0.25rem', fontSize: '0.7rem' }} value={r.status} onChange={e => updateStatus(r._id, e.target.value)}>
+                            <option value="available">Available</option>
+                            <option value="occupied">Occupied</option>
+                            <option value="cleaning">Cleaning</option>
+                            <option value="maintenance">Maintenance</option>
+                          </select>
+                          <button className="btn btn-secondary btn-sm btn-icon" style={{ width: '28px', height: '28px' }} onClick={() => openEdit(r)}>✏️</button>
+                          <button className="btn btn-sm btn-icon" style={{ width: '28px', height: '28px', color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }} onClick={() => deleteRoom(r._id)}>🗑️</button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}
@@ -91,20 +120,55 @@ export default function HmsRooms() {
           ) : (
             <div className="table-container">
               <table>
-                <thead><tr><th>Room</th><th>Type</th><th>Floor</th><th>Price/Night</th><th>Capacity</th><th>Status</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {rooms.map(r => (
-                    <tr key={r._id}>
-                      <td style={{ fontWeight: 700 }}>#{r.roomNumber}</td>
-                      <td style={{ textTransform: 'capitalize' }}>{r.type}</td>
-                      <td>{r.floor}</td>
-                      <td style={{ color: 'var(--hms-primary)', fontWeight: 600 }}>₹{r.pricePerNight}</td>
-                      <td>{r.capacity} pax</td>
-                      <td><span className="badge">{STATUS_DOT[r.status]} {r.status}</span></td>
-                      <td className="flex gap-1"><button className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-sm" style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }} onClick={() => deleteRoom(r._id)}>Delete</button></td>
+                <thead>
+                  <tr>
+                    <th>Room</th>
+                    <th>Type</th>
+                    <th>Price/Night</th>
+                    <th>Capacity</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                {Object.entries(rooms.reduce((acc, r) => {
+                  const f = r.floor || 1;
+                  if (!acc[f]) acc[f] = [];
+                  acc[f].push(r);
+                  return acc;
+                }, {})).sort(([a], [b]) => a - b).map(([floor, floorRooms]) => (
+                  <tbody key={floor}>
+                    <tr style={{ background: 'rgba(255,255,255,0.03)' }}>
+                      <td colSpan="6" style={{ padding: '0.5rem 1rem', fontWeight: 800, fontSize: '0.75rem', color: 'var(--hms-primary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        🏢 Floor {floor} <span style={{ opacity: 0.5, marginLeft: '0.5rem', fontWeight: 400 }}>({floorRooms.length} rooms)</span>
+                      </td>
                     </tr>
-                  ))}
-                </tbody>
+                    {floorRooms.map(r => (
+                      <tr key={r._id}>
+                        <td style={{ fontWeight: 700 }}>#{r.roomNumber}</td>
+                        <td style={{ textTransform: 'capitalize' }}>{r.type}</td>
+                        <td style={{ color: 'var(--hms-primary)', fontWeight: 600 }}>₹{r.pricePerNight}</td>
+                        <td>{r.capacity} pax</td>
+                        <td>
+                          <select 
+                            className="form-input" 
+                            style={{ padding: '0.35rem 0.5rem', fontSize: '0.75rem', width: 'auto', minWidth: '120px' }} 
+                            value={r.status} 
+                            onChange={e => updateStatus(r._id, e.target.value)}
+                          >
+                            <option value="available">🟢 Available</option>
+                            <option value="occupied">🔴 Occupied</option>
+                            <option value="cleaning">🔵 Cleaning</option>
+                            <option value="maintenance">🟡 Maintenance</option>
+                          </select>
+                        </td>
+                        <td className="flex gap-1" style={{ alignItems: 'center' }}>
+                          <button className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>Edit</button>
+                          <button className="btn btn-sm" style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)', padding: '0.4rem' }} onClick={() => deleteRoom(r._id)}>🗑️</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
               </table>
             </div>
           )
@@ -114,12 +178,33 @@ export default function HmsRooms() {
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">{editRoom ? 'Edit Room' : 'Add Room'}</h2>
+              <h2 className="modal-title">{editRoom ? 'Edit Room' : bulkMode ? 'Bulk Add Rooms' : 'Add Room'}</h2>
               <button className="btn btn-secondary btn-sm btn-icon" onClick={() => setShowModal(false)}>✕</button>
             </div>
+            {!editRoom && (
+              <div className="flex gap-1 mb-2" style={{ background: 'rgba(255,255,255,0.05)', padding: '0.25rem', borderRadius: '8px' }}>
+                <button type="button" className={`btn btn-sm btn-full ${!bulkMode ? 'btn-primary-hms' : ''}`} onClick={() => setBulkMode(false)} style={{ border: 'none' }}>Single</button>
+                <button type="button" className={`btn btn-sm btn-full ${bulkMode ? 'btn-primary-hms' : ''}`} onClick={() => setBulkMode(true)} style={{ border: 'none' }}>Bulk Add</button>
+              </div>
+            )}
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div className="grid-2">
-                <div className="form-group"><label className="form-label">Room Number *</label><input className="form-input" required value={form.roomNumber} onChange={e => setForm({...form, roomNumber: e.target.value})} placeholder="101" /></div>
+                {bulkMode && !editRoom ? (
+                  <div className="form-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="form-label">Room Numbers *</label>
+                    <textarea 
+                      className="form-input" 
+                      required 
+                      value={form.roomNumbers} 
+                      onChange={e => setForm({...form, roomNumbers: e.target.value})} 
+                      placeholder="e.g. 101-110, 201, 202, 205"
+                      rows={2}
+                    />
+                    <p className="text-xs text-muted mt-1">Use comma for list or hyphen for range. (e.g. 101-110, 201)</p>
+                  </div>
+                ) : (
+                  <div className="form-group"><label className="form-label">Room Number *</label><input className="form-input" required value={form.roomNumber} onChange={e => setForm({...form, roomNumber: e.target.value})} placeholder="101" /></div>
+                )}
                 <div className="form-group"><label className="form-label">Room Type *</label><select className="form-input" value={form.type} onChange={e => setForm({...form, type: e.target.value})}>{ROOM_TYPES.map(t => <option key={t} value={t} style={{ textTransform: 'capitalize' }}>{t}</option>)}</select></div>
               </div>
               <div className="grid-3">
@@ -136,7 +221,7 @@ export default function HmsRooms() {
               <div className="form-group"><label className="form-label">Description</label><textarea className="form-input" rows={2} value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
               <div className="flex gap-1">
                 <button type="button" className="btn btn-secondary btn-full" onClick={() => setShowModal(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary-hms btn-full">{editRoom ? 'Update' : 'Add'} Room</button>
+                <button type="submit" className="btn btn-primary-hms btn-full">{editRoom ? 'Update' : bulkMode ? `Add Rooms` : 'Add Room'}</button>
               </div>
             </form>
           </div>

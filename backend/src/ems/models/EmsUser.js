@@ -7,6 +7,7 @@ const emsUserSchema = new mongoose.Schema({
   password: { type: String, required: true, minlength: 6 },
   role: { type: String, enum: ['owner', 'manager', 'staff'], default: 'owner' },
   organizationName: { type: String, required: true, trim: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'EmsUser' },
   logo: { type: String, default: '' },
   avatar: { type: String, default: '' },
 }, { timestamps: true, collection: 'ems_users' });
@@ -15,6 +16,14 @@ const emsUserSchema = new mongoose.Schema({
 emsUserSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
   this.password = await bcrypt.hash(this.password, 12);
+  next();
+});
+
+// Set ownerId to self if owner
+emsUserSchema.pre('save', function (next) {
+  if (this.role === 'owner' && !this.ownerId) {
+    this.ownerId = this._id;
+  }
   next();
 });
 

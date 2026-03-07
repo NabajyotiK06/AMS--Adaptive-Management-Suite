@@ -15,6 +15,7 @@ import EmsEvents from './pages/ems/EmsEvents';
 import EmsEventDetail from './pages/ems/EmsEventDetail';
 import EmsParticipants from './pages/ems/EmsParticipants';
 import EmsSettings from './pages/ems/EmsSettings';
+import EmsTeam from './pages/ems/EmsTeam';
 import EmsPublicTicket from './pages/ems/EmsPublicTicket';
 import EmsLayout from './components/shared/EmsLayout';
 import EmsPrivateRoute from './components/shared/EmsPrivateRoute';
@@ -56,6 +57,7 @@ function App() {
             <Route path="/ems" element={<EmsPrivateRoute><EmsLayout /></EmsPrivateRoute>}>
               <Route index element={<Navigate to="/ems/dashboard" replace />} />
               <Route path="dashboard" element={<EmsDashboard />} />
+              <Route path="team" element={<EmsTeam />} />
               <Route path="events" element={<EmsEvents />} />
               <Route path="events/:id" element={<EmsEventDetail />} />
               <Route path="participants" element={<EmsParticipants />} />

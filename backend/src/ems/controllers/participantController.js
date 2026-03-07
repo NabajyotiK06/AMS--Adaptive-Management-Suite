@@ -6,7 +6,7 @@ const EmsTicket = require('../models/EmsTicket');
 exports.getParticipants = async (req, res) => {
   try {
     const { eventId, search, checkInStatus, page = 1, limit = 20 } = req.query;
-    const query = {};
+    const query = { ownerId: req.user.ownerId };
     if (eventId) query.eventId = eventId;
     if (checkInStatus !== undefined) query.checkInStatus = checkInStatus === 'true';
     if (search) query.$or = [
@@ -47,7 +47,16 @@ exports.addParticipant = async (req, res) => {
     // Generate Unique ID
     const participantId = `PRT-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
 
-    const participant = await EmsParticipant.create({ eventId, name, email, phone, ticketType, ticketId, participantId });
+    const participant = await EmsParticipant.create({ 
+      eventId, 
+      name, 
+      email, 
+      phone, 
+      ticketType, 
+      ticketId, 
+      participantId,
+      ownerId: req.user.ownerId // Add ownerId
+    });
 
     // Increment counters
     await EmsEvent.findByIdAndUpdate(eventId, { $inc: { registeredCount: 1 } });
@@ -62,7 +71,7 @@ exports.addParticipant = async (req, res) => {
 // DELETE /api/ems/participants/:id
 exports.removeParticipant = async (req, res) => {
   try {
-    const participant = await EmsParticipant.findByIdAndDelete(req.params.id);
+    const participant = await EmsParticipant.findOneAndDelete({ _id: req.params.id, ownerId: req.user.ownerId });
     if (!participant) return res.status(404).json({ success: false, message: 'Participant not found.' });
     await EmsEvent.findByIdAndUpdate(participant.eventId, { $inc: { registeredCount: -1 } });
     res.json({ success: true, message: 'Participant removed.' });
@@ -75,8 +84,8 @@ exports.removeParticipant = async (req, res) => {
 exports.checkIn = async (req, res) => {
   try {
     const { status = true } = req.body;
-    const participant = await EmsParticipant.findByIdAndUpdate(
-      req.params.id,
+    const participant = await EmsParticipant.findOneAndUpdate(
+      { _id: req.params.id, ownerId: req.user.ownerId },
       { 
         checkInStatus: status, 
         checkInTime: status ? new Date() : null 

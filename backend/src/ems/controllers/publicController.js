@@ -50,7 +50,8 @@ exports.publicRegister = async (req, res) => {
       phone,
       ticketType: ticket.type,
       ticketId: ticket._id,
-      participantId
+      participantId,
+      ownerId: event.ownerId // Inherit ownerId from event
     });
 
     // Increment counters
