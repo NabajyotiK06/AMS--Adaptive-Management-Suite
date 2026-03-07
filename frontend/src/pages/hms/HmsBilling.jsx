@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import toast from 'react-hot-toast';
 
 const STATUS_COLOR = { pending: 'warning', partial: 'info', paid: 'success', refunded: 'gray' };
@@ -37,6 +39,18 @@ export default function HmsBilling() {
   };
 
   useEffect(() => { fetch(); }, [filter, search]);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing billing...');
+      fetch();
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket, filter, search]);
 
   useEffect(() => {
     if (form.reservationId && !editId) {
@@ -141,7 +155,7 @@ export default function HmsBilling() {
           </div>
       }
 
-      {showModal && (
+      {showModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -239,7 +253,8 @@ export default function HmsBilling() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

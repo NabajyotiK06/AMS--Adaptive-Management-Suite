@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import toast from 'react-hot-toast';
 
 const STATUS_COLOR = { pending: 'warning', confirmed: 'success', 'checked-in': 'info', 'checked-out': 'gray', cancelled: 'danger' };
@@ -15,7 +17,7 @@ export default function HmsReservations() {
     guestName: '', guestEmail: '', guestPhone: '', 
     guestNationality: '', guestIdType: 'national_id', guestIdNumber: '', guestAddress: '',
     roomId: '', checkIn: '', checkOut: '', adults: 1, children: 0, notes: '',
-    paymentMode: 'cash', paymentStatus: 'pending'
+    paymentMode: 'cash', paymentStatus: 'pending', roomType: ''
   });
   const navigate = useNavigate();
 
@@ -27,12 +29,57 @@ export default function HmsReservations() {
         hmsApi.get('/rooms', { params: { status: 'available' } }),
       ]);
       setReservations(rRes.data.reservations);
-      setRooms(roomRes.data.rooms);
+      
+      // Only set rooms if we don't have form dates dictating availability
+      if (!form.checkIn || !form.checkOut) {
+        setRooms(roomRes.data.rooms);
+      }
     } catch { toast.error('Failed to load'); }
     finally { setLoading(false); }
   };
 
+  // Fetch available rooms specifically for the selected date range and type
+  useEffect(() => {
+    if (form.checkIn && form.checkOut) {
+      const fetchAvailableRooms = async () => {
+        try {
+          const fetchParams = { 
+            checkIn: form.checkIn, 
+            checkOut: form.checkOut 
+          };
+          if (form.roomType) fetchParams.type = form.roomType;
+          
+          const res = await hmsApi.get('/rooms', { params: fetchParams });
+          setRooms(res.data.rooms);
+          
+          // Clear selected room if it no longer matches the newly fetched rooms
+          if (form.roomId && !res.data.rooms.some(r => r._id === form.roomId)) {
+            setForm(prev => ({ ...prev, roomId: '' }));
+          }
+        } catch {
+          toast.error('Failed to check room availability');
+        }
+      };
+      
+      // Delay fetching slightly to avoid spamming the API while typing/spinning dates
+      const delay = setTimeout(fetchAvailableRooms, 500);
+      return () => clearTimeout(delay);
+    }
+  }, [form.checkIn, form.checkOut, form.roomType]);
+
   useEffect(() => { fetch(); }, [statusFilter]);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing reservations...');
+      fetch();
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket, statusFilter]);
 
   const createReservation = async (e) => {
     e.preventDefault();
@@ -63,7 +110,7 @@ export default function HmsReservations() {
             guestName: '', guestEmail: '', guestPhone: '', 
             guestNationality: '', guestIdType: 'national_id', guestIdNumber: '', guestAddress: '',
             roomId: '', checkIn: '', checkOut: '', adults: 1, children: 0, notes: '',
-            paymentMode: 'cash', paymentStatus: 'pending'
+            paymentMode: 'cash', paymentStatus: 'pending', roomType: ''
           }); setShowModal(true); }}>+ New Booking</button>
       </div>
 
@@ -115,7 +162,7 @@ export default function HmsReservations() {
           </div>
       }
 
-      {showModal && (
+      {showModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" style={{ maxWidth: '650px' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -149,16 +196,33 @@ export default function HmsReservations() {
 
               <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
                 <h3 style={{ fontSize: '0.85rem', color: 'var(--hms-primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>🛏️ Booking Details</h3>
-                <div className="form-group">
-                  <label className="form-label">Select Room *</label>
-                  <select className="form-input" required value={form.roomId} onChange={e => setForm({...form, roomId: e.target.value})}>
-                    <option value="">Select available room...</option>
-                    {rooms.map(r => <option key={r._id} value={r._id}>#{r.roomNumber} - {r.type} (₹{r.pricePerNight}/night)</option>)}
-                  </select>
+                <div className="grid-2 mt-1">
+                  <div className="form-group"><label className="form-label">Check In *</label><input className="form-input" type="datetime-local" required value={form.checkIn} onChange={e => { setForm({...form, checkIn: e.target.value, roomId: ''}); }} /></div>
+                  <div className="form-group"><label className="form-label">Check Out *</label><input className="form-input" type="datetime-local" required value={form.checkOut} onChange={e => { setForm({...form, checkOut: e.target.value, roomId: ''}); }} /></div>
                 </div>
                 <div className="grid-2 mt-1">
-                  <div className="form-group"><label className="form-label">Check In *</label><input className="form-input" type="datetime-local" required value={form.checkIn} onChange={e => setForm({...form, checkIn: e.target.value})} /></div>
-                  <div className="form-group"><label className="form-label">Check Out *</label><input className="form-input" type="datetime-local" required value={form.checkOut} onChange={e => setForm({...form, checkOut: e.target.value})} /></div>
+                  <div className="form-group">
+                    <label className="form-label">Filter Room Type</label>
+                    <select className="form-input" value={form.roomType} onChange={e => setForm({...form, roomType: e.target.value})}>
+                      <option value="">Any Type</option>
+                      <option value="single">Single</option>
+                      <option value="double">Double</option>
+                      <option value="twin">Twin</option>
+                      <option value="suite">Suite</option>
+                      <option value="deluxe">Deluxe</option>
+                      <option value="penthouse">Penthouse</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label">Select Room *</label>
+                    <select className="form-input" required value={form.roomId} onChange={e => setForm({...form, roomId: e.target.value})} disabled={!form.checkIn || !form.checkOut}>
+                      <option value="">{rooms.length === 0 ? 'No rooms available for dates...' : form.checkIn && form.checkOut ? 'Select available room...' : 'Select Dates First...'}</option>
+                      {rooms.map(r => <option key={r._id} value={r._id}>#{r.roomNumber} - {r.type} (₹{r.pricePerNight}/night)</option>)}
+                    </select>
+                    {rooms.length > 0 && form.checkIn && form.checkOut && (
+                      <p className="text-xs mt-1" style={{ color: 'var(--success)' }}>{rooms.length} room(s) available.</p>
+                    )}
+                  </div>
                 </div>
                 <div className="grid-2 mt-1">
                   <div className="form-group"><label className="form-label">Adults</label><input className="form-input" type="number" min={1} value={form.adults} onChange={e => setForm({...form, adults: e.target.value})} /></div>
@@ -192,7 +256,8 @@ export default function HmsReservations() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

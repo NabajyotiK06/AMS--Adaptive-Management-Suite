@@ -3,29 +3,31 @@ const HmsReservation = require('../models/HmsReservation');
 const HmsGuest = require('../models/HmsGuest');
 const HmsBilling = require('../models/HmsBilling');
 
+const getOwnerId = (user) => user.ownerId || user._id;
+
 exports.getStats = async (req, res) => {
   try {
-    const userId = req.user._id;
+    const ownerId = getOwnerId(req.user);
     const now = new Date();
 
     const [totalRooms, availableRooms, occupiedRooms, maintenanceRooms, cleaningRooms] = await Promise.all([
-      HmsRoom.countDocuments({ createdBy: userId }),
-      HmsRoom.countDocuments({ createdBy: userId, status: 'available' }),
-      HmsRoom.countDocuments({ createdBy: userId, status: 'occupied' }),
-      HmsRoom.countDocuments({ createdBy: userId, status: 'maintenance' }),
-      HmsRoom.countDocuments({ createdBy: userId, status: 'cleaning' }),
+      HmsRoom.countDocuments({ createdBy: ownerId }),
+      HmsRoom.countDocuments({ createdBy: ownerId, status: 'available' }),
+      HmsRoom.countDocuments({ createdBy: ownerId, status: 'occupied' }),
+      HmsRoom.countDocuments({ createdBy: ownerId, status: 'maintenance' }),
+      HmsRoom.countDocuments({ createdBy: ownerId, status: 'cleaning' }),
     ]);
 
     const [totalGuests, pendingReservations, todayCheckIns, todayCheckOuts] = await Promise.all([
-      HmsGuest.countDocuments({ createdBy: userId }),
-      HmsReservation.countDocuments({ createdBy: userId, status: 'pending' }),
+      HmsGuest.countDocuments({ createdBy: ownerId }),
+      HmsReservation.countDocuments({ createdBy: ownerId, status: 'pending' }),
       HmsReservation.countDocuments({
-        createdBy: userId,
+        createdBy: ownerId,
         status: 'confirmed',
         checkIn: { $gte: new Date(now.setHours(0, 0, 0, 0)), $lte: new Date(now.setHours(23, 59, 59, 999)) },
       }),
       HmsReservation.countDocuments({
-        createdBy: userId,
+        createdBy: ownerId,
         status: 'checked-in',
         checkOut: { $gte: new Date(now.setHours(0, 0, 0, 0)), $lte: new Date(now.setHours(23, 59, 59, 999)) },
       }),
@@ -33,7 +35,7 @@ exports.getStats = async (req, res) => {
 
     // Revenue (paid bills)
     const revenueData = await HmsBilling.aggregate([
-      { $match: { createdBy: userId, paymentStatus: 'paid' } },
+      { $match: { createdBy: ownerId, paymentStatus: 'paid' } },
       { $group: { _id: null, total: { $sum: '$totalAmount' } } },
     ]);
     const totalRevenue = revenueData[0]?.total || 0;
@@ -42,7 +44,7 @@ exports.getStats = async (req, res) => {
     const occupancyRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
 
     // Recent reservations
-    const recentReservations = await HmsReservation.find({ createdBy: userId })
+    const recentReservations = await HmsReservation.find({ createdBy: ownerId })
       .populate('guestId', 'name email')
       .populate('roomId', 'roomNumber type')
       .sort({ createdAt: -1 })

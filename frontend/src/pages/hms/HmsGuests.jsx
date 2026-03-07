@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import toast from 'react-hot-toast';
 
 export default function HmsGuests() {
@@ -8,7 +10,7 @@ export default function HmsGuests() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedGuest, setSelectedGuest] = useState(null);
-  const [details, setDetails] = useState({ reservations: [], orders: [] });
+  const [details, setDetails] = useState({ reservations: [], orders: [], billings: [] });
   const [detailsLoading, setDetailsLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -25,12 +27,30 @@ export default function HmsGuests() {
     setSelectedGuest(guests.find(g => g._id === guestId));
     try {
       const res = await hmsApi.get(`/guests/${guestId}/details`);
-      setDetails({ reservations: res.data.reservations, orders: res.data.orders });
+      setDetails({ reservations: res.data.reservations, orders: res.data.orders, billings: res.data.billings || [] });
     } catch { toast.error('Failed to load guest history'); }
     finally { setDetailsLoading(false); }
   };
 
   useEffect(() => { fetch(); }, [search]);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing guests...');
+      fetch();
+      // Also refresh details if a guest profile is open
+      if (selectedGuest) fetchDetails(selectedGuest._id);
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket, search, selectedGuest]);
+
+  // Extract extra charges that are NOT auto-generated from service orders
+  const manualExtraCharges = details.billings.flatMap(b => b.extraCharges || [])
+    .filter(charge => !charge.description?.startsWith('Service Order #'));
 
   return (
     <div className="fade-in">
@@ -65,7 +85,7 @@ export default function HmsGuests() {
           </div>
       }
 
-      {selectedGuest && (
+      {selectedGuest && createPortal(
         <div className="modal-overlay" onClick={() => setSelectedGuest(null)}>
           <div className="modal" style={{ maxWidth: '800px', width: '90%' }} onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -111,30 +131,23 @@ export default function HmsGuests() {
                     )}
                   </section>
 
+
+
                   <section>
-                    <h3 style={{ fontSize: '0.9rem', color: 'var(--hms-primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>🛒 Service Orders</h3>
-                    {details.orders.length === 0 ? <p className="text-muted">No orders found.</p> : (
-                      <div className="grid-2" style={{ gap: '1rem' }}>
-                        {details.orders.map(o => (
-                          <div key={o._id} style={{ border: '1px solid var(--border)', borderRadius: '8px', padding: '0.75rem' }}>
-                            <div className="flex justify-between items-start mb-0.5">
-                              <div className="text-xs text-muted">{new Date(o.createdAt).toLocaleString()}</div>
-                              <span className={`badge badge-sm badge-${o.status === 'delivered' ? 'success' : 'warning'}`}>{o.status}</span>
-                            </div>
-                            <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0' }}>
-                              {o.items.map((item, idx) => (
-                                <li key={idx} className="flex justify-between text-sm">
-                                  <span>{item.quantity}x {item.name}</span>
-                                  <span>₹{item.price * item.quantity}</span>
-                                </li>
-                              ))}
-                            </ul>
-                            <div className="flex justify-between pt-0.5 border-t border-dashed" style={{ fontWeight: 700 }}>
-                              <span>Total</span>
-                              <span style={{ color: 'var(--hms-primary)' }}>₹{o.totalAmount}</span>
-                            </div>
-                          </div>
-                        ))}
+                    <h3 style={{ fontSize: '0.9rem', color: 'var(--hms-primary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>💳 Extra Charges</h3>
+                    {manualExtraCharges.length === 0 ? <p className="text-muted">No extra charges recorded.</p> : (
+                      <div className="table-container" style={{ border: 'none', background: 'transparent' }}>
+                        <table style={{ fontSize: '0.9rem' }}>
+                          <thead><tr style={{ background: 'transparent' }}><th>Description</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+                          <tbody>
+                            {manualExtraCharges.map((charge, idx) => (
+                              <tr key={idx} style={{ background: 'rgba(255,255,255,0.01)' }}>
+                                <td><div style={{ fontWeight: 500 }}>{charge.description || 'Extra Service'}</div></td>
+                                <td style={{ fontWeight: 600, textAlign: 'right' }}>₹{charge.amount?.toLocaleString()}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </section>
@@ -142,7 +155,8 @@ export default function HmsGuests() {
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

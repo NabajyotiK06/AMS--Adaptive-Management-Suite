@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import toast from 'react-hot-toast';
 
 const STATUS_DOT = { available: '🟢', occupied: '🔴', maintenance: '🟡', cleaning: '🔵' };
@@ -15,18 +17,38 @@ export default function HmsRooms() {
   const [editRoom, setEditRoom] = useState(null);
   const [form, setForm] = useState({ roomNumber: '', roomNumbers: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] });
   const [viewMode, setViewMode] = useState('grid');
+  
+  // Date filter state
+  const [checkIn, setCheckIn] = useState('');
+  const [checkOut, setCheckOut] = useState('');
 
   const fetch = async () => {
     try {
       const params = {};
       if (statusFilter) params.status = statusFilter;
+      if (checkIn) params.checkIn = checkIn;
+      if (checkOut) params.checkOut = checkOut;
       const res = await hmsApi.get('/rooms', { params });
       setRooms(res.data.rooms);
     } catch { toast.error('Failed to load rooms'); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetch(); }, [statusFilter]);
+  useEffect(() => {
+    fetch();
+  }, [statusFilter, checkIn, checkOut]);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing rooms...');
+      fetch();
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket, statusFilter, checkIn, checkOut]);
 
   const openCreate = () => { setEditRoom(null); setBulkMode(false); setForm({ roomNumber: '', roomNumbers: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] }); setShowModal(true); };
   const openEdit = (r) => { setEditRoom(r); setBulkMode(false); setForm({ ...r }); setShowModal(true); };
@@ -68,10 +90,36 @@ export default function HmsRooms() {
         </div>
       </div>
 
-      <div className="flex gap-1 mb-2">
-        {['', 'available', 'occupied', 'maintenance', 'cleaning'].map(s => (
-          <button key={s} className={`btn btn-sm ${statusFilter === s ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => setStatusFilter(s)} style={{ textTransform: 'capitalize' }}>{s || 'All'}</button>
-        ))}
+      <div className="flex gap-2 mb-2 items-center flex-wrap">
+        <div className="flex gap-1" style={{ flex: 1, minWidth: '300px' }}>
+          {['', 'available', 'occupied', 'maintenance', 'cleaning'].map(s => (
+            <button key={s} className={`btn btn-sm ${statusFilter === s ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => setStatusFilter(s)} style={{ textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{s || 'All Status'}</button>
+          ))}
+        </div>
+        
+        <div className="flex gap-1 items-center" style={{ background: 'rgba(255,255,255,0.02)', padding: '0.4rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border)' }}>
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>Check Availability:</span>
+          <input 
+            type="date" 
+            className="form-input" 
+            style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', width: 'auto' }} 
+            value={checkIn}
+            onChange={e => setCheckIn(e.target.value)}
+            title="Check In Date"
+          />
+          <span style={{ color: 'var(--text-muted)' }}>→</span>
+          <input 
+            type="date" 
+            className="form-input" 
+            style={{ padding: '0.25rem 0.5rem', fontSize: '0.8rem', width: 'auto' }} 
+            value={checkOut}
+            onChange={e => setCheckOut(e.target.value)}
+            title="Check Out Date"
+          />
+          {(checkIn || checkOut) && (
+            <button className="btn btn-sm btn-icon" style={{ background: 'none', border: 'none', color: 'var(--danger)' }} onClick={() => { setCheckIn(''); setCheckOut(''); }} title="Clear Dates">✕</button>
+          )}
+        </div>
       </div>
 
       {loading ? <div className="loading-center"><div className="spinner hms"></div></div> :
@@ -174,7 +222,7 @@ export default function HmsRooms() {
           )
       }
 
-      {showModal && (
+      {showModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -225,7 +273,8 @@ export default function HmsRooms() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import toast from 'react-hot-toast';
 
 export default function HmsHousekeeping() {
@@ -19,6 +21,18 @@ export default function HmsHousekeeping() {
   };
 
   useEffect(() => { fetch(); }, []);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing housekeeping...');
+      fetch();
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket]);
 
   const updateStatus = async (id, status) => { await hmsApi.put(`/housekeeping/${id}`, { status }); toast.success('Updated!'); fetch(); };
 
@@ -78,7 +92,7 @@ export default function HmsHousekeeping() {
         </div>
       )}
 
-      {showModal && (
+      {showModal && createPortal(
         <div className="modal-overlay" onClick={() => setShowModal(false)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
@@ -111,7 +125,8 @@ export default function HmsHousekeeping() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

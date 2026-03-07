@@ -53,11 +53,12 @@ export default function HmsSettings() {
         <div className="glass-card" style={{ padding: '2rem' }}>
           <h3 style={{ marginBottom: '1.5rem' }}>Branding & Profile</h3>
           <form onSubmit={save} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-            <div 
-              className="logo-upload-container hms" 
-              onClick={() => fileInputRef.current.click()}
-              style={{ margin: '0 0 1rem 0', padding: '1rem' }}
-            >
+            {user?.role === 'owner' && (
+              <div 
+                className="logo-upload-container hms" 
+                onClick={() => fileInputRef.current.click()}
+                style={{ margin: '0 0 1rem 0', padding: '1rem' }}
+              >
               <div className="logo-preview-wrapper" style={{ width: '60px', height: '60px' }}>
                 {preview ? (
                   <img src={preview} alt="Logo" className="logo-preview-img" />
@@ -76,6 +77,7 @@ export default function HmsSettings() {
                 accept="image/*"
               />
             </div>
+            )}
 
             <div className="form-group">
               <label className="form-label">Your Name</label>
@@ -83,7 +85,14 @@ export default function HmsSettings() {
             </div>
             <div className="form-group">
               <label className="form-label">Hotel Name</label>
-              <input className="form-input hms-focus" value={form.hotelName} onChange={e => setForm({...form, hotelName: e.target.value})} required />
+              <input 
+                className={`form-input ${user?.role === 'owner' ? 'hms-focus' : ''}`} 
+                value={form.hotelName} 
+                onChange={e => setForm({...form, hotelName: e.target.value})} 
+                required 
+                disabled={user?.role !== 'owner'}
+                style={{ opacity: user?.role !== 'owner' ? 0.6 : 1 }}
+              />
             </div>
             <div className="form-group">
               <label className="form-label">Email</label>
@@ -99,6 +108,31 @@ export default function HmsSettings() {
             </button>
           </form>
         </div>
+
+        {user?.role === 'owner' && (
+          <div className="glass-card" style={{ padding: '2rem', marginTop: '1.5rem', border: '1px solid var(--danger)' }}>
+            <h3 style={{ marginBottom: '0.5rem', color: 'var(--danger)' }}>Danger Zone</h3>
+            <p className="text-muted" style={{ fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+              Once you delete your hotel, there is no going back. All rooms, reservations, guests, and billing data will be permanently deleted.
+            </p>
+            <button 
+              className="btn btn-danger btn-full"
+              onClick={async () => {
+                if(confirm('Are you absolutely sure you want to delete this hotel and ALL its data? This action CANNOT be undone.')) {
+                  try {
+                    await hmsApi.delete('/auth/hotel');
+                    toast.success('Hotel deleted successfully');
+                    window.location.href = '/';
+                  } catch(err) {
+                    toast.error('Failed to delete hotel');
+                  }
+                }
+              }}
+            >
+              Delete Hotel
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

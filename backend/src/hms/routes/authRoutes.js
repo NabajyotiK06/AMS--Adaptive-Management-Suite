@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, logout, getMe, updateProfile } = require('../controllers/authController');
+const { register, login, logout, getMe, updateProfile, addTeamMember, getTeam, removeTeamMember } = require('../controllers/authController');
 const { hmsAuth } = require('../../middleware/hmsAuth');
 const upload = require('../../middleware/uploadMiddleware');
 
@@ -30,5 +30,16 @@ router.put('/profile', [
   check('hotelName', 'Hotel name is required').optional().not().isEmpty(),
   validate
 ], updateProfile);
+
+const { hmsRequireRole } = require('../../middleware/hmsAuth');
+
+// Team Routes
+router.post('/team', hmsAuth, hmsRequireRole('owner'), addTeamMember);
+router.get('/team', hmsAuth, hmsRequireRole('owner'), getTeam);
+router.delete('/team/:id', hmsAuth, hmsRequireRole('owner'), removeTeamMember);
+
+// Delete entire hotel
+const { deleteHotel } = require('../controllers/authController');
+router.delete('/hotel', hmsAuth, hmsRequireRole('owner'), deleteHotel);
 
 module.exports = router;

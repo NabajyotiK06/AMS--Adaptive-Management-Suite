@@ -2,10 +2,13 @@ const HmsReservation = require('../models/HmsReservation');
 const HmsRoom = require('../models/HmsRoom');
 const HmsGuest = require('../models/HmsGuest');
 
+const getOwnerId = (user) => user.ownerId || user._id;
+
 exports.getReservations = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const { status, search, page = 1, limit = 20 } = req.query;
-    const query = { createdBy: req.user._id };
+    const query = { createdBy: ownerId };
     if (status) query.status = status;
 
     const total = await HmsReservation.countDocuments(query);
@@ -24,7 +27,8 @@ exports.getReservations = async (req, res) => {
 
 exports.getReservation = async (req, res) => {
   try {
-    const reservation = await HmsReservation.findOne({ _id: req.params.id, createdBy: req.user._id })
+    const ownerId = getOwnerId(req.user);
+    const reservation = await HmsReservation.findOne({ _id: req.params.id, createdBy: ownerId })
       .populate('guestId')
       .populate('roomId');
     if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found.' });
@@ -36,6 +40,7 @@ exports.getReservation = async (req, res) => {
 
 exports.createReservation = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const { 
       roomId, checkIn, checkOut, 
       guestName, guestEmail, guestPhone, 
@@ -43,7 +48,7 @@ exports.createReservation = async (req, res) => {
     } = req.body;
 
     // 1. Find or create guest
-    let guest = await HmsGuest.findOne({ email: guestEmail.toLowerCase(), createdBy: req.user._id });
+    let guest = await HmsGuest.findOne({ email: guestEmail.toLowerCase(), createdBy: ownerId });
     if (guest) {
       // Update existing guest details if provided
       guest.name = guestName;
@@ -62,7 +67,7 @@ exports.createReservation = async (req, res) => {
         idType: guestIdType,
         idNumber: guestIdNumber,
         address: guestAddress,
-        createdBy: req.user._id
+        createdBy: ownerId
       });
     }
 
@@ -85,8 +90,9 @@ exports.createReservation = async (req, res) => {
       ...req.body, 
       guestId: guest._id,
       totalAmount, 
-      createdBy: req.user._id 
+      createdBy: ownerId 
     });
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.status(201).json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -95,11 +101,13 @@ exports.createReservation = async (req, res) => {
 
 exports.updateReservation = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const reservation = await HmsReservation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: req.user._id },
+      { _id: req.params.id, createdBy: ownerId },
       req.body, { new: true }
     );
     if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found.' });
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -108,14 +116,16 @@ exports.updateReservation = async (req, res) => {
 
 exports.checkIn = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const reservation = await HmsReservation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: req.user._id, status: 'confirmed' },
+      { _id: req.params.id, createdBy: ownerId, status: 'confirmed' },
       { status: 'checked-in' }, { new: true }
     );
     if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found or not confirmed.' });
     await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'occupied' });
     // Increment guest stays
     await HmsGuest.findByIdAndUpdate(reservation.guestId, { $inc: { totalStays: 1 } });
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -124,12 +134,14 @@ exports.checkIn = async (req, res) => {
 
 exports.checkOut = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const reservation = await HmsReservation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: req.user._id, status: 'checked-in' },
+      { _id: req.params.id, createdBy: ownerId, status: 'checked-in' },
       { status: 'checked-out' }, { new: true }
     );
     if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found or not checked-in.' });
     await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'cleaning' });
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -138,9 +150,10 @@ exports.checkOut = async (req, res) => {
 
 exports.updateReservationStatus = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const { status } = req.body;
     const reservation = await HmsReservation.findOneAndUpdate(
-      { _id: req.params.id, createdBy: req.user._id },
+      { _id: req.params.id, createdBy: ownerId },
       { status }, { new: true }
     );
     if (!reservation) return res.status(404).json({ success: false, message: 'Reservation not found.' });
@@ -155,6 +168,7 @@ exports.updateReservationStatus = async (req, res) => {
         await HmsRoom.findByIdAndUpdate(reservation.roomId, { status: 'available' });
     }
     
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -163,7 +177,9 @@ exports.updateReservationStatus = async (req, res) => {
 
 exports.deleteReservation = async (req, res) => {
   try {
-    await HmsReservation.findOneAndDelete({ _id: req.params.id, createdBy: req.user._id });
+    const ownerId = getOwnerId(req.user);
+    await HmsReservation.findOneAndDelete({ _id: req.params.id, createdBy: ownerId });
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, message: 'Reservation deleted.' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

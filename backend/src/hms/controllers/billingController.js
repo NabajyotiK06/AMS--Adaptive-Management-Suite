@@ -3,15 +3,18 @@ const HmsOrder = require('../models/HmsOrder');
 const HmsReservation = require('../models/HmsReservation');
 const HmsGuest = require('../models/HmsGuest');
 
+const getOwnerId = (user) => user.ownerId || user._id;
+
 exports.getBillings = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const { paymentStatus, search } = req.query;
-    const query = { createdBy: req.user._id };
+    const query = { createdBy: ownerId };
     if (paymentStatus) query.paymentStatus = paymentStatus;
 
     if (search) {
       const guests = await HmsGuest.find({
-        createdBy: req.user._id,
+        createdBy: ownerId,
         $or: [
           { name: { $regex: search, $options: 'i' } },
           { email: { $regex: search, $options: 'i' } },
@@ -21,7 +24,7 @@ exports.getBillings = async (req, res) => {
       const guestIds = guests.map(g => g._id);
       
       const reservations = await HmsReservation.find({
-        createdBy: req.user._id,
+        createdBy: ownerId,
         guestId: { $in: guestIds }
       }).select('_id');
       const reservationIds = reservations.map(r => r._id);
@@ -46,7 +49,8 @@ exports.getBillings = async (req, res) => {
 
 exports.getBilling = async (req, res) => {
   try {
-    const billing = await HmsBilling.findOne({ _id: req.params.id, createdBy: req.user._id })
+    const ownerId = getOwnerId(req.user);
+    const billing = await HmsBilling.findOne({ _id: req.params.id, createdBy: ownerId })
       .populate({ path: 'reservationId', populate: [{ path: 'guestId' }, { path: 'roomId' }] });
     if (!billing) return res.status(404).json({ success: false, message: 'Bill not found.' });
     res.json({ success: true, billing });
@@ -57,10 +61,11 @@ exports.getBilling = async (req, res) => {
 
 exports.createBilling = async (req, res) => {
   try {
+    const ownerId = getOwnerId(req.user);
     const { reservationId, roomCharges, extraCharges = [], discount = 0, taxRate = 10, paymentStatus = 'pending', amountPaid = 0 } = req.body;
     
     // 1. Fetch delivered orders for this reservation
-    const orders = await HmsOrder.find({ reservationId, status: 'delivered', createdBy: req.user._id });
+    const orders = await HmsOrder.find({ reservationId, status: 'delivered', createdBy: ownerId });
     const serviceCharges = orders.map(o => ({
       description: `Service Order #${o._id.toString().slice(-4)}`,
       amount: o.totalAmount
@@ -82,7 +87,7 @@ exports.createBilling = async (req, res) => {
       taxAmount,
       totalAmount,
       amountPaid: paymentStatus === 'paid' ? totalAmount : amountPaid,
-      createdBy: req.user._id,
+      createdBy: ownerId,
     });
 
     // 4. Sync Reservation Status and Total Amount
@@ -94,6 +99,7 @@ exports.createBilling = async (req, res) => {
     }
     await HmsReservation.findByIdAndUpdate(reservationId, reservationUpdate);
 
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.status(201).json({ success: true, billing });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -102,7 +108,8 @@ exports.createBilling = async (req, res) => {
 
 exports.updateBilling = async (req, res) => {
   try {
-    const currentBill = await HmsBilling.findOne({ _id: req.params.id, createdBy: req.user._id });
+    const ownerId = getOwnerId(req.user);
+    const currentBill = await HmsBilling.findOne({ _id: req.params.id, createdBy: ownerId });
     if (!currentBill) return res.status(404).json({ success: false, message: 'Bill not found.' });
 
     let updateData = { ...req.body };
@@ -145,6 +152,7 @@ exports.updateBilling = async (req, res) => {
     
     await HmsReservation.findByIdAndUpdate(billing.reservationId, reservationUpdate);
 
+    req.app.get('io')?.to(`hms_${ownerId}`).emit('hms_sync');
     res.json({ success: true, billing });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

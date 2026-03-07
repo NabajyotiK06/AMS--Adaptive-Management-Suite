@@ -5,6 +5,7 @@ import { BASE_URL } from '../../api';
 
 const navItems = [
   { to: '/hms/dashboard', icon: '📊', label: 'Dashboard' },
+  { to: '/hms/team', icon: '👔', label: 'Staff', ownerOnly: true },
   { to: '/hms/rooms', icon: '🛏️', label: 'Rooms' },
   { to: '/hms/guests', icon: '👤', label: 'Guests' },
   { to: '/hms/reservations', icon: '📅', label: 'Reservations' },
@@ -43,7 +44,7 @@ export default function HmsLayout() {
 
         <nav className="sidebar-nav">
           <div className="nav-section-title">Navigation</div>
-          {navItems.map(({ to, icon, label }) => (
+          {navItems.filter(item => !item.ownerOnly || user?.role === 'owner').map(({ to, icon, label }) => (
             <NavLink key={to} to={to} className={({ isActive }) => `nav-link hms ${isActive ? 'active' : ''}`}>
               <span className="nav-icon">{icon}</span>
               {label}

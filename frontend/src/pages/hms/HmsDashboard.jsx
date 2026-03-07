@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { hmsApi } from '../../api';
+import { useHmsSocket } from '../../context/HmsSocketContext';
 import { useHmsAuth } from '../../context/HmsAuthContext';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
@@ -9,12 +10,29 @@ export default function HmsDashboard() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const fetchDashboard = () => {
+    setLoading(true);
     hmsApi.get('/dashboard/stats')
       .then(r => setStats(r.data))
       .catch(() => toast.error('Failed to load stats'))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    fetchDashboard();
   }, []);
+
+  // Socket listener for real-time updates
+  const socket = useHmsSocket();
+  useEffect(() => {
+    if (!socket) return;
+    const handleSync = () => {
+      console.log('🔄 Data mutated, refreshing dashboard...');
+      fetchDashboard();
+    };
+    socket.on('hms_sync', handleSync);
+    return () => socket.off('hms_sync', handleSync);
+  }, [socket]);
 
   if (loading) return <div className="loading-center"><div className="spinner hms"></div></div>;
 
