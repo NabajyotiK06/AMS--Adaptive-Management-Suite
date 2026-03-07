@@ -36,9 +36,37 @@ exports.getReservation = async (req, res) => {
 
 exports.createReservation = async (req, res) => {
   try {
-    const { roomId, checkIn, checkOut } = req.body;
+    const { 
+      roomId, checkIn, checkOut, 
+      guestName, guestEmail, guestPhone, 
+      guestNationality, guestIdType, guestIdNumber, guestAddress 
+    } = req.body;
 
-    // Check room availability
+    // 1. Find or create guest
+    let guest = await HmsGuest.findOne({ email: guestEmail.toLowerCase(), createdBy: req.user._id });
+    if (guest) {
+      // Update existing guest details if provided
+      guest.name = guestName;
+      guest.phone = guestPhone;
+      if (guestNationality) guest.nationality = guestNationality;
+      if (guestIdType) guest.idType = guestIdType;
+      if (guestIdNumber) guest.idNumber = guestIdNumber;
+      if (guestAddress) guest.address = guestAddress;
+      await guest.save();
+    } else {
+      guest = await HmsGuest.create({
+        name: guestName,
+        email: guestEmail,
+        phone: guestPhone,
+        nationality: guestNationality,
+        idType: guestIdType,
+        idNumber: guestIdNumber,
+        address: guestAddress,
+        createdBy: req.user._id
+      });
+    }
+
+    // 2. Check room availability
     const conflicts = await HmsReservation.findOne({
       roomId,
       status: { $in: ['confirmed', 'checked-in'] },
@@ -48,12 +76,17 @@ exports.createReservation = async (req, res) => {
     });
     if (conflicts) return res.status(400).json({ success: false, message: 'Room is not available for selected dates.' });
 
-    // Calculate total amount
+    // 3. Calculate total amount
     const room = await HmsRoom.findById(roomId);
     const nights = Math.ceil((new Date(checkOut) - new Date(checkIn)) / (1000 * 60 * 60 * 24));
     const totalAmount = room ? room.pricePerNight * nights : 0;
 
-    const reservation = await HmsReservation.create({ ...req.body, totalAmount, createdBy: req.user._id });
+    const reservation = await HmsReservation.create({ 
+      ...req.body, 
+      guestId: guest._id,
+      totalAmount, 
+      createdBy: req.user._id 
+    });
     res.status(201).json({ success: true, reservation });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

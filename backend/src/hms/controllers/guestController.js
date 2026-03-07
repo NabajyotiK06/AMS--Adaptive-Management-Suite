@@ -1,4 +1,7 @@
 const HmsGuest = require('../models/HmsGuest');
+const HmsReservation = require('../models/HmsReservation');
+const HmsOrder = require('../models/HmsOrder');
+const HmsRoom = require('../models/HmsRoom');
 
 exports.getGuests = async (req, res) => {
   try {
@@ -12,6 +15,27 @@ exports.getGuests = async (req, res) => {
     const total = await HmsGuest.countDocuments(query);
     const guests = await HmsGuest.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(Number(limit));
     res.json({ success: true, guests, total });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+exports.getGuestDetails = async (req, res) => {
+  try {
+    const guestId = req.params.id;
+    const guest = await HmsGuest.findOne({ _id: guestId, createdBy: req.user._id });
+    if (!guest) return res.status(404).json({ success: false, message: 'Guest not found.' });
+
+    // Get all reservations for this guest
+    const reservations = await HmsReservation.find({ guestId, createdBy: req.user._id })
+      .populate('roomId', 'roomNumber type pricePerNight')
+      .sort({ checkIn: -1 });
+
+    // Get all orders for this guest
+    const orders = await HmsOrder.find({ guestId, createdBy: req.user._id })
+      .sort({ createdAt: -1 });
+
+    res.json({ success: true, guest, reservations, orders });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

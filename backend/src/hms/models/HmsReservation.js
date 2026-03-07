@@ -16,6 +16,8 @@ const hmsReservationSchema = new mongoose.Schema({
   totalAmount: { type: Number },
   notes: { type: String, default: '' },
   specialRequests: { type: String, default: '' },
+  paymentMode: { type: String, enum: ['cash', 'card', 'upi', 'online', 'other'], default: 'cash' },
+  paymentStatus: { type: String, enum: ['pending', 'paid', 'partially_paid'], default: 'pending' },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'HmsUser' },
 }, { timestamps: true, collection: 'hms_reservations' });
 
