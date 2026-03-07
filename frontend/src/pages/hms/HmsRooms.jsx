@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { hmsApi } from '../../api';
+import toast from 'react-hot-toast';
+
+const STATUS_DOT = { available: '🟢', occupied: '🔴', maintenance: '🟡', cleaning: '🔵' };
+const ROOM_TYPES = ['single','double','twin','suite','deluxe','penthouse'];
+const AMENITIES_LIST = ['WiFi','AC','TV','Mini Bar','Balcony','Jacuzzi','Sea View','Kitchen'];
+
+export default function HmsRooms() {
+  const [rooms, setRooms] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [editRoom, setEditRoom] = useState(null);
+  const [form, setForm] = useState({ roomNumber: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] });
+  const [viewMode, setViewMode] = useState('grid');
+
+  const fetch = async () => {
+    try {
+      const params = {};
+      if (statusFilter) params.status = statusFilter;
+      const res = await hmsApi.get('/rooms', { params });
+      setRooms(res.data.rooms);
+    } catch { toast.error('Failed to load rooms'); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetch(); }, [statusFilter]);
+
+  const openCreate = () => { setEditRoom(null); setForm({ roomNumber: '', type: 'single', floor: 1, pricePerNight: 0, capacity: 2, description: '', amenities: [] }); setShowModal(true); };
+  const openEdit = (r) => { setEditRoom(r); setForm({ ...r }); setShowModal(true); };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      if (editRoom) { await hmsApi.put(`/rooms/${editRoom._id}`, form); toast.success('Room updated!'); }
+      else { await hmsApi.post('/rooms', form); toast.success('Room added!'); }
+      setShowModal(false);
+      fetch();
+    } catch (err) { toast.error(err.response?.data?.message || 'Error'); }
+  };
+
+  const updateStatus = async (id, status) => { await hmsApi.patch(`/rooms/${id}/status`, { status }); toast.success(`Room marked as ${status}`); fetch(); };
+  const deleteRoom = async (id) => { if (!confirm('Delete room?')) return; await hmsApi.delete(`/rooms/${id}`); toast.success('Deleted'); fetch(); };
+
+  const toggleAmenity = (a) => setForm(f => ({ ...f, amenities: f.amenities.includes(a) ? f.amenities.filter(x => x !== a) : [...f.amenities, a] }));
+
+  return (
+    <div className="fade-in">
+      <div className="page-header">
+        <div><h1 className="page-title">🛏️ Rooms</h1><p className="page-subtitle">{rooms.length} rooms total</p></div>
+        <div className="flex gap-1">
+          <button className={`btn btn-sm ${viewMode === 'grid' ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => setViewMode('grid')}>⊞ Grid</button>
+          <button className={`btn btn-sm ${viewMode === 'table' ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => setViewMode('table')}>≡ Table</button>
+          <button className="btn btn-primary-hms" onClick={openCreate}>+ Add Room</button>
+        </div>
+      </div>
+
+      <div className="flex gap-1 mb-2">
+        {['', 'available', 'occupied', 'maintenance', 'cleaning'].map(s => (
+          <button key={s} className={`btn btn-sm ${statusFilter === s ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => setStatusFilter(s)} style={{ textTransform: 'capitalize' }}>{s || 'All'}</button>
+        ))}
+      </div>
+
+      {loading ? <div className="loading-center"><div className="spinner hms"></div></div> :
+        rooms.length === 0 ? <div className="empty-state"><div className="empty-icon">🛏️</div><h3>No rooms found</h3><button className="btn btn-primary-hms mt-2" onClick={openCreate}>Add First Room</button></div> :
+          viewMode === 'grid' ? (
+            <div className="rooms-grid">
+              {rooms.map(r => (
+                <div key={r._id} className="room-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+                    <div className="room-number">#{r.roomNumber}</div>
+                    <div className={`room-status-dot ${r.status}`} title={r.status} />
+                  </div>
+                  <div className="room-type">{r.type} · Floor {r.floor}</div>
+                  <div className="room-price" style={{ color: 'var(--hms-primary)' }}>₹{r.pricePerNight}<span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 400 }}>/night</span></div>
+                  {r.amenities?.length > 0 && <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>{r.amenities.slice(0,3).join(' · ')}{r.amenities.length > 3 ? ` +${r.amenities.length-3}` : ''}</div>}
+                  <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                    <select className="form-input" style={{ flex: 1, padding: '0.35rem', fontSize: '0.75rem' }} value={r.status} onChange={e => updateStatus(r._id, e.target.value)}>
+                      <option value="available">Available</option>
+                      <option value="occupied">Occupied</option>
+                      <option value="cleaning">Cleaning</option>
+                      <option value="maintenance">Maintenance</option>
+                    </select>
+                    <button className="btn btn-secondary btn-sm btn-icon" onClick={() => openEdit(r)}>✏️</button>
+                    <button className="btn btn-sm btn-icon" onClick={() => deleteRoom(r._id)} style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }}>🗑️</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="table-container">
+              <table>
+                <thead><tr><th>Room</th><th>Type</th><th>Floor</th><th>Price/Night</th><th>Capacity</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {rooms.map(r => (
+                    <tr key={r._id}>
+                      <td style={{ fontWeight: 700 }}>#{r.roomNumber}</td>
+                      <td style={{ textTransform: 'capitalize' }}>{r.type}</td>
+                      <td>{r.floor}</td>
+                      <td style={{ color: 'var(--hms-primary)', fontWeight: 600 }}>₹{r.pricePerNight}</td>
+                      <td>{r.capacity} pax</td>
+                      <td><span className="badge">{STATUS_DOT[r.status]} {r.status}</span></td>
+                      <td className="flex gap-1"><button className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>Edit</button><button className="btn btn-sm" style={{ color: 'var(--danger)', background: 'none', border: '1px solid var(--border)' }} onClick={() => deleteRoom(r._id)}>Delete</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+      }
+
+      {showModal && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2 className="modal-title">{editRoom ? 'Edit Room' : 'Add Room'}</h2>
+              <button className="btn btn-secondary btn-sm btn-icon" onClick={() => setShowModal(false)}>✕</button>
+            </div>
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className="grid-2">
+                <div className="form-group"><label className="form-label">Room Number *</label><input className="form-input" required value={form.roomNumber} onChange={e => setForm({...form, roomNumber: e.target.value})} placeholder="101" /></div>
+                <div className="form-group"><label className="form-label">Room Type *</label><select className="form-input" value={form.type} onChange={e => setForm({...form, type: e.target.value})}>{ROOM_TYPES.map(t => <option key={t} value={t} style={{ textTransform: 'capitalize' }}>{t}</option>)}</select></div>
+              </div>
+              <div className="grid-3">
+                <div className="form-group"><label className="form-label">Floor</label><input className="form-input" type="number" min={1} value={form.floor} onChange={e => setForm({...form, floor: e.target.value})} /></div>
+                <div className="form-group"><label className="form-label">Price/Night (₹)</label><input className="form-input" type="number" min={0} required value={form.pricePerNight} onChange={e => setForm({...form, pricePerNight: e.target.value})} /></div>
+                <div className="form-group"><label className="form-label">Capacity</label><input className="form-input" type="number" min={1} value={form.capacity} onChange={e => setForm({...form, capacity: e.target.value})} /></div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Amenities</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  {AMENITIES_LIST.map(a => <button type="button" key={a} className={`btn btn-sm ${form.amenities.includes(a) ? 'btn-primary-hms' : 'btn-secondary'}`} onClick={() => toggleAmenity(a)}>{a}</button>)}
+                </div>
+              </div>
+              <div className="form-group"><label className="form-label">Description</label><textarea className="form-input" rows={2} value={form.description} onChange={e => setForm({...form, description: e.target.value})} /></div>
+              <div className="flex gap-1">
+                <button type="button" className="btn btn-secondary btn-full" onClick={() => setShowModal(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary-hms btn-full">{editRoom ? 'Update' : 'Add'} Room</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
