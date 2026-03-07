@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useHmsAuth } from './HmsAuthContext';
+import { BASE_URL } from '../api';
 
 const HmsSocketContext = createContext();
 
@@ -16,7 +17,7 @@ export const HmsSocketProvider = ({ children }) => {
 
     let ownerId = user.ownerId || user._id;
 
-    const newSocket = io('http://localhost:5000', {
+    const newSocket = io(BASE_URL, {
       withCredentials: true,
     });
 
