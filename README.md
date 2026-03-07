@@ -58,6 +58,46 @@ AMS (Adaptive Management Suite) is a comprehensive, flexible, and scalable full-
 
 4. Open your browser and navigate to `http://localhost:5173` (or the port specified by Vite) to view the application.
 
+4. Open your browser and navigate to `http://localhost:5173` (or the port specified by Vite) to view the application.
+
+## ☁️ Deploying to Render.com
+
+This project is configured to be deployed easily on [Render](https://render.com). We recommend deploying the backend as a **Web Service** and the frontend as a **Static Site**.
+
+### 1. Deploying the Backend (Web Service)
+1. In your Render Dashboard, click **New +** and select **Web Service**.
+2. Connect your GitHub repository.
+3. Configure the service:
+   - **Name**: `ams-backend`
+   - **Root Directory**: `backend`
+   - **Environment**: `Node`
+   - **Build Command**: `npm install`
+   - **Start Command**: `node server.js`
+4. Add the following **Environment Variables**:
+   - `MONGO_URI`: Your MongoDB Atlas connection string.
+   - `JWT_SECRET`: A secure random string for signing tokens.
+   - `CLIENT_URL`: The URL where your frontend will be hosted (e.g., `https://ams-frontend.onrender.com`). You can add this *after* you deploy the frontend.
+5. Click **Create Web Service**. Wait for the deployment to finish and copy the backend URL (e.g., `https://ams-backend.onrender.com`).
+
+### 2. Deploying the Frontend (Static Site)
+1. In your Render Dashboard, click **New +** and select **Static Site**.
+2. Connect your GitHub repository.
+3. Configure the site:
+   - **Name**: `ams-frontend`
+   - **Root Directory**: `frontend`
+   - **Build Command**: `npm install && npm run build`
+   - **Publish Directory**: `dist`
+4. Add the following **Environment Variables**:
+   - `VITE_API_URL`: The URL of your deployed backend + `/api` (e.g., `https://ams-backend.onrender.com/api`).
+5. Advanced Settings -> **Redirects/Rewrites**:
+   - Add a rule to support React Router:
+   - **Source**: `/*`
+   - **Destination**: `/index.html`
+   - **Action**: `Rewrite`
+6. Click **Create Static Site**.
+
+Once both are live, ensure the `CLIENT_URL` in your backend matches the frontend's URL, and the `VITE_API_URL` in your frontend matches the backend's URL.
+
 ## 🤝 Contributing
 Contributions, issues, and feature requests are welcome! Feel free to check the issues page.
 
